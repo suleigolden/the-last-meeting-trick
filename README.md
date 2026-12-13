@@ -1,0 +1,65 @@
+# Ghostframe for Google Meet 👻
+
+Snap your fingers on a Google Meet call and you dissolve into particles, leaving an empty room behind. Snap again and you come back. You stay in the call the whole time.
+
+100% local: no server, no analytics, no network calls. CI enforces that.
+
+## Features
+
+- **Snap to vanish.** The mic is analysed in memory for the sharp, bright, short sound of a finger snap. Speech, hissing and knocks are filtered out, and a sensitivity slider handles the rest. Audio is never recorded.
+- **Empty-room capture.** Click *Capture empty room*, step out of frame during the 3-second countdown, and that photo becomes your replacement background. It is saved for next time.
+- **Particle dissolve.** Only the parts of the frame that are *you* (pixels that differ from the empty room) turn into particles and drift away. Adjustable duration (0.8–4 s) and particle density (0.3×–2×). Snapping mid-dissolve reverses it.
+- **Backup triggers.** The *Vanish* button on the pill, `Ctrl/⌘ + Shift + X`, or the toolbar icon. The mic listener can be switched off, which fully releases the microphone.
+- **Hide the control.** `Ctrl/⌘ + Shift + H` hides the on-screen pill (useful while recording).
+
+## Install (developer mode)
+
+1. Download / clone this folder.
+2. Open `chrome://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and select the folder.
+4. Open (or reload) a `meet.google.com` tab.
+
+Works in Chrome 111+ and other Chromium browsers (Edge, Brave, Arc). Firefox isn't supported because it lacks MAIN-world content scripts.
+
+## Use
+
+1. Join a call with your camera on. A small pill appears bottom-left.
+2. Open ⚙ → **Capture empty room** and step out of frame for the countdown.
+3. Turn on **Snap to vanish** (optional) and snap. Or press `Ctrl/⌘ + Shift + X`.
+4. Snap again to reappear.
+
+Tip: capture the room with the same lighting you'll have when you vanish. The background is a still photo, so lighting changes and moving objects will give it away.
+
+## How it works
+
+| Step | What happens |
+|---|---|
+| Hook | `main.js` runs in the page's MAIN world at `document_start` and wraps `getUserMedia`, so every camera track Meet receives goes through a local pipeline (insertable streams, with a canvas fallback). |
+| Detect | A high-passed copy of the mic is checked every 20 ms. A snap must be loud relative to the noise floor, have a sharp onset, be mostly high-frequency, and decay within ~150 ms. |
+| Dissolve | The frame is split into cells. Each cell gets a release time from smooth noise plus a slight sweep. Cells that differ from the empty room become coloured particles that fly off and fade. Cells still attached keep showing the live camera. |
+| Gone | Meet receives the empty-room photo as your video. |
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `manifest.json` | Manifest V3. Content scripts limited to `meet.google.com`, no extra permissions. |
+| `main.js` | Engine: camera hook, particle effect, snap detector, UI (Shadow DOM, Trusted-Types safe). |
+| `bridge.js` | Isolated-world relay from extension shortcuts to the engine. |
+| `background.js` | Service worker for browser-wide shortcuts and toolbar clicks. |
+| `dev/playground.html` | Try the effect locally without a call: `npx serve .` → `/dev/playground.html`. |
+| `scripts/validate.mjs` | Manifest, syntax and privacy checks (`node scripts/validate.mjs`). |
+| `.github/workflows/ci.yml` | Runs the validator and packages a zip. |
+
+## Privacy
+
+- Camera frames and audio never leave the tab.
+- Settings and the room photo live in the Meet tab's `localStorage`.
+- `scripts/validate.mjs` fails the build if any shipped script uses `fetch`, `XMLHttpRequest`, `WebSocket`, `sendBeacon`, `EventSource`, `RTCPeerConnection` or dynamic imports.
+
+## Limitations
+
+- Snap detection depends on your mic and room. Tune sensitivity with the meter in the panel.
+- The background is a single still frame.
+- Meet's own background blur/replacement processes *after* Ghostframe. Turn it off for the cleanest result.
+- Meet's UI changes can move things around. The camera hook doesn't depend on Meet's DOM, so it should be resilient.

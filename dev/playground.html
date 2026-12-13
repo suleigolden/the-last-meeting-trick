@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghostframe playground</title>
+<style>
+  body { margin: 0; background: #202124; color: #e8eaed; font: 14px system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; }
+  video { width: min(90vw, 960px); border-radius: 12px; background: #000; transform: scaleX(-1); }
+  p { color: #9aa0a6; max-width: 640px; text-align: center; }
+  button { margin: 8px; padding: 8px 16px; border-radius: 999px; border: 0; background: #8ab4f8; cursor: pointer; }
+</style>
+<!-- Loads the engine exactly as the extension would, before any getUserMedia call. -->
+<script src="../main.js"></script>
+</head>
+<body>
+  <div style="text-align:center">
+    <video id="v" autoplay muted playsinline></video>
+    <div><button id="start">Start camera</button></div>
+    <p>Test Ghostframe without joining a call. Serve the repo root (e.g. <code>npx serve .</code>) and open
+       <code>/dev/playground.html</code>. Use the pill in the bottom-left: capture the empty room, then Vanish or snap.</p>
+  </div>
+<script>
+  document.getElementById('start').onclick = async () => {
+    const s = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: false });
+    document.getElementById('v').srcObject = s;
+  };
+</script>
+</body>
+</html>

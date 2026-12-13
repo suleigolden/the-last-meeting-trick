@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate manifest, syntax and privacy guard
+        run: node scripts/validate.mjs
+      - name: Package
+        run: zip -r ghostframe.zip manifest.json *.js icons README.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ghostframe
+          path: ghostframe.zip
