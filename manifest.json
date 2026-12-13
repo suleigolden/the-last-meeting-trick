@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Ghostframe for Google Meet",
   "short_name": "Ghostframe",
-  "version": "1.0.0",
-  "description": "Snap your fingers to dissolve into particles and leave an empty room on your Meet camera. 100% local.",
+  "version": "1.1.0",
+  "description": "Snap your fingers to vanish from your Meet camera with one of 15 effects, leaving an empty room. 100% local.",
   "minimum_chrome_version": "111",
   "icons": {
     "16": "icons/icon16.png",
@@ -24,7 +24,7 @@
   "content_scripts": [
     {
       "matches": ["https://meet.google.com/*"],
-      "js": ["main.js"],
+      "js": ["effects.js", "main.js"],
       "run_at": "document_start",
       "world": "MAIN"
     },

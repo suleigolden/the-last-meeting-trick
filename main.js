@@ -12,6 +12,8 @@
  */
 (() => {
   'use strict';
+  const Effects = window.__ghostframeEffects; // effects.js, loaded just before this file
+  if (!Effects) { console.error('[Ghostframe] effects.js did not load'); return; }
   if (window.__ghostframeLoaded) return;
   window.__ghostframeLoaded = true;
 
@@ -22,6 +24,7 @@
   const SETTINGS_KEY = NS + ':settings';
   const BG_KEY = NS + ':bg';
   const DEFAULTS = {
+    effect: Effects.DEFAULT, // disappearance effect id (see effects.js)
     duration: 2.0,      // seconds, 0.8 – 4
     density: 1.0,       // 0.3x – 2x
     sensitivity: 6,     // 1 – 10
@@ -32,7 +35,9 @@
   function loadSettings() {
     try {
       const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
-      return Object.assign({}, DEFAULTS, raw);
+      const s = Object.assign({}, DEFAULTS, raw);
+      if (!Effects.has(s.effect)) s.effect = DEFAULTS.effect;
+      return s;
     } catch (_) {
       return Object.assign({}, DEFAULTS);
     }
@@ -95,9 +100,7 @@
   // ---------------------------------------------------------------------------
   // Effect state machine:  present → vanishing → gone → returning → present
   // ---------------------------------------------------------------------------
-  const fx = { mode: 'present', t0: 0, dur: 2000, plan: null };
-  const LIFE = 0.38;       // fraction of the timeline a particle spends flying
-  const RELEASE_MAX = 1 - LIFE;
+  const fx = { mode: 'present', t0: 0, dur: 2000, plan: null, effect: Effects.DEFAULT };
 
   function progress(now) {
     if (fx.mode === 'gone') return 1;
@@ -117,10 +120,11 @@
     if (!bg.ready) { ui.toast('Capture the empty room first (open the ⚙ panel)'); ui.openPanel(true); return; }
     const now = performance.now();
     fx.dur = settings.duration * 1000;
+    // The effect is fixed for the whole animation, so reversing mid-flight stays consistent.
     if (fx.mode === 'present') {
-      fx.mode = 'vanishing'; fx.t0 = now; fx.plan = null;
+      fx.mode = 'vanishing'; fx.t0 = now; fx.plan = null; fx.effect = settings.effect;
     } else if (fx.mode === 'gone') {
-      fx.mode = 'returning'; fx.t0 = now; fx.plan = null;
+      fx.mode = 'returning'; fx.t0 = now; fx.plan = null; fx.effect = settings.effect;
     } else if (fx.mode === 'vanishing') {
       // Reverse mid-flight: particles fly back to where they came from.
       const d = progress(now);
@@ -130,96 +134,6 @@
       fx.mode = 'vanishing'; fx.t0 = now - d * fx.dur;
     }
     ui.refresh();
-  }
-
-  // Smooth 2-D value noise, used to make the dissolve patchy rather than a wipe.
-  function makeNoise(gw, gh) {
-    const g = new Float32Array((gw + 1) * (gh + 1));
-    for (let i = 0; i < g.length; i++) g[i] = Math.random();
-    const at = (x, y) => g[y * (gw + 1) + x];
-    return (x, y) => {
-      const x0 = Math.floor(x), y0 = Math.floor(y);
-      const fx_ = x - x0, fy = y - y0;
-      const sx = fx_ * fx_ * (3 - 2 * fx_), sy = fy * fy * (3 - 2 * fy);
-      const a = at(x0, y0), b = at(x0 + 1, y0), c = at(x0, y0 + 1), d = at(x0 + 1, y0 + 1);
-      return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
-    };
-  }
-
-  /**
-   * Build the dissolve plan from one frame: split it into cells, give each cell
-   * a release time, and turn every cell that differs from the empty room
-   * (i.e. you) into a particle with its own colour and trajectory.
-   */
-  function buildPlan(src, W, H) {
-    const cell = Math.max(2, Math.round((6 * W / 1280) / Math.sqrt(settings.density)));
-    const cols = Math.ceil(W / cell), rows = Math.ceil(H / cell);
-
-    const small = document.createElement('canvas');
-    small.width = cols; small.height = rows;
-    const sctx = small.getContext('2d', { willReadFrequently: true });
-    sctx.imageSmoothingQuality = 'medium';
-    sctx.drawImage(src, 0, 0, cols, rows);
-    const A = sctx.getImageData(0, 0, cols, rows).data;
-    sctx.drawImage(bg.canvas, 0, 0, cols, rows);
-    const B = sctx.getImageData(0, 0, cols, rows).data;
-
-    const noise = makeNoise(6, 4);
-    const release = new Float32Array(cols * rows);
-    const particles = [];
-
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const i = r * cols + c;
-        const n = noise((c / cols) * 6 * 0.999, (r / rows) * 4 * 0.999);
-        // Slight right-to-left bias so it reads like being blown away.
-        const sweep = 1 - c / cols;
-        const rel = RELEASE_MAX * clamp(0.5 * n + 0.25 * sweep + 0.25 * Math.random(), 0, 1);
-        release[i] = rel;
-
-        const o = i * 4;
-        const diff = Math.abs(A[o] - B[o]) + Math.abs(A[o + 1] - B[o + 1]) + Math.abs(A[o + 2] - B[o + 2]);
-        if (diff > 48) {
-          const ang = -0.45 + (Math.random() - 0.5) * 1.5; // mostly up-and-right
-          const spd = 0.12 + Math.random() * 0.32;
-          particles.push({
-            x: c * cell + cell / 2,
-            y: r * cell + cell / 2,
-            rgb: (A[o + 2] << 16) | (A[o + 1] << 8) | A[o], // ABGR little-endian, alpha added later
-            rel,
-            vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd,
-            phase: Math.random() * Math.PI * 2,
-            wob: 1 + Math.random() * 3,
-          });
-        }
-      }
-    }
-
-    const maskCanvas = document.createElement('canvas');
-    maskCanvas.width = cols; maskCanvas.height = rows;
-    const mctx = maskCanvas.getContext('2d');
-    const maskData = mctx.createImageData(cols, rows);
-
-    log(`plan: ${cols}x${rows} cells @${cell}px, ${particles.length} particles`);
-    return { W, H, cell, cols, rows, release, particles, maskCanvas, mctx, maskData,
-             mask32: new Uint32Array(maskData.data.buffer) };
-  }
-
-  function ensureBuffers(p, W, H) {
-    if (p.W === W && p.H === H && p.canvas) return;
-    p.W = W; p.H = H;
-    if (!p.canvas) p.canvas = document.createElement('canvas');
-    p.canvas.width = W; p.canvas.height = H;
-    p.ctx = p.canvas.getContext('2d');
-    p.tmp = document.createElement('canvas');
-    p.tmp.width = W; p.tmp.height = H;
-    p.tctx = p.tmp.getContext('2d');
-    p.part = document.createElement('canvas');
-    p.part.width = W; p.part.height = H;
-    p.pctx = p.part.getContext('2d');
-    p.pimg = p.pctx.createImageData(W, H);
-    p.p32 = new Uint32Array(p.pimg.data.buffer);
   }
 
   /**
@@ -232,56 +146,14 @@
     if (fx.mode === 'present') return false; // just finished returning
 
     const { ctx, W, H } = p;
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
-    ctx.drawImage(bg.canvas, 0, 0, W, H);
-    if (fx.mode === 'gone') return true;
-
-    if (!fx.plan) fx.plan = buildPlan(src, W, H);
-    const plan = fx.plan;
-    const sx = W / plan.W, sy = H / plan.H;
-
-    // 1) Cells not yet released still show the live camera.
-    const rel = plan.release, m32 = plan.mask32;
-    for (let i = 0; i < rel.length; i++) m32[i] = rel[i] > d ? 0xff000000 : 0;
-    plan.mctx.putImageData(plan.maskData, 0, 0);
-
-    const t = p.tctx;
-    t.globalCompositeOperation = 'source-over';
-    t.clearRect(0, 0, W, H);
-    t.drawImage(src, 0, 0, W, H);
-    t.globalCompositeOperation = 'destination-in';
-    t.imageSmoothingEnabled = false;
-    t.drawImage(plan.maskCanvas, 0, 0, W, H);
-    t.globalCompositeOperation = 'source-over';
-    ctx.drawImage(p.tmp, 0, 0);
-
-    // 2) Released cells fly away as particles.
-    const buf = p.p32;
-    buf.fill(0);
-    const baseSize = plan.cell * sx;
-    for (let k = 0; k < plan.particles.length; k++) {
-      const q = plan.particles[k];
-      const life = (d - q.rel) / LIFE;
-      if (life <= 0 || life >= 1) continue;
-      const e = 1 - (1 - life) * (1 - life);
-      const px = (q.x + q.vx * e * plan.W + Math.sin(q.phase + life * 7) * plan.cell * q.wob * life) * sx;
-      const py = (q.y + q.vy * e * plan.W) * sy;
-      const size = Math.max(1, Math.round(baseSize * (1 - 0.55 * life)));
-      const alpha = Math.round(255 * Math.pow(1 - life, 1.3));
-      const color = ((alpha << 24) | q.rgb) >>> 0;
-      let x0 = Math.round(px - size / 2), y0 = Math.round(py - size / 2);
-      let x1 = x0 + size, y1 = y0 + size;
-      if (x1 <= 0 || y1 <= 0 || x0 >= W || y0 >= H) continue;
-      if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0;
-      if (x1 > W) x1 = W; if (y1 > H) y1 = H;
-      for (let y = y0; y < y1; y++) {
-        const row = y * W;
-        for (let x = x0; x < x1; x++) buf[row + x] = color;
-      }
+    if (fx.mode === 'gone') {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      ctx.drawImage(bg.canvas, 0, 0, W, H);
+      return true;
     }
-    p.pctx.putImageData(p.pimg, 0, 0);
-    ctx.drawImage(p.part, 0, 0);
+    if (!fx.plan) fx.plan = Effects.buildPlan(fx.effect, src, bg.canvas, W, H, settings.density);
+    Effects.render(p, fx.plan, src, bg.canvas, d);
     return true;
   }
 
@@ -311,7 +183,7 @@
           const W = frame.displayWidth, H = frame.displayHeight;
           if (p.grabs.length) serviceGrabs(p, frame, W, H);
           if (fx.mode === 'present') { controller.enqueue(frame); return; }
-          ensureBuffers(p, W, H);
+          Effects.ensureBuffers(p, W, H);
           if (!composite(p, frame, performance.now())) { controller.enqueue(frame); return; }
           const init = { timestamp: frame.timestamp };
           if (frame.duration != null) init.duration = frame.duration;
@@ -334,7 +206,7 @@
     const s = srcTrack.getSettings ? srcTrack.getSettings() : {};
     const fps = s.frameRate || 30;
     const p = newState();
-    ensureBuffers(p, s.width || 640, s.height || 480);
+    Effects.ensureBuffers(p, s.width || 640, s.height || 480);
     const video = document.createElement('video');
     video.muted = true; video.playsInline = true;
     video.srcObject = new MediaStream([srcTrack]);
@@ -343,7 +215,7 @@
     const timer = setInterval(() => {
       if (video.readyState < 2 || !video.videoWidth) return;
       const W = video.videoWidth, H = video.videoHeight;
-      ensureBuffers(p, W, H);
+      Effects.ensureBuffers(p, W, H);
       if (p.grabs.length) serviceGrabs(p, video, W, H);
       if (!composite(p, video, performance.now())) p.ctx.drawImage(video, 0, 0, W, H);
     }, 1000 / fps);
@@ -595,6 +467,7 @@
     .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; }
     .muted { color: #9aa0a6; font-size: 12px; }
     canvas.thumb { width: 100%; aspect-ratio: 16/9; border-radius: 8px; background: #202124; display: block; margin: 6px 0 8px; }
+    select { width: 100%; padding: 6px 8px; border-radius: 8px; border: 1px solid #5f6368; background: #3c4043; color: #e8eaed; font-size: 13px; }
     input[type=range] { width: 100%; accent-color: #8ab4f8; }
     .meter { height: 6px; border-radius: 3px; background: #3c4043; overflow: hidden; position: relative; }
     .meter > i { position: absolute; inset: 0 auto 0 0; background: #81c995; width: 0; }
@@ -637,6 +510,10 @@
         settings.sensitivity = +e.target.value; saveSettings(); this.refresh(); } });
       E.sensVal = h('span', { className: 'muted' });
 
+      E.effect = h('select', { onchange: (e) => { settings.effect = e.target.value; saveSettings(); this.refresh(); } },
+        Effects.list.map((f) => h('option', { value: f.id, textContent: f.label, title: f.hint })));
+      E.effectHint = h('div', { className: 'muted' });
+
       E.dur = h('input', { type: 'range', min: 0.8, max: 4, step: 0.1, oninput: (e) => {
         settings.duration = +e.target.value; saveSettings(); this.refresh(); } });
       E.durVal = h('span', { className: 'muted' });
@@ -663,7 +540,9 @@
           h('div', { className: 'muted', textContent: 'Snap once to vanish, again to come back. The mic is released when this is off.' })),
 
         h('div', { className: 'sec' },
-          h('div', { className: 'row' }, h('span', { textContent: 'Dissolve duration' }), E.durVal), E.dur,
+          h('div', { className: 'row' }, h('strong', { textContent: '3 · Disappearance effect' })),
+          E.effect, E.effectHint,
+          h('div', { className: 'row' }, h('span', { textContent: 'Effect duration' }), E.durVal), E.dur,
           h('div', { className: 'row' }, h('span', { textContent: 'Particle density' }), E.denVal), E.den),
 
         h('div', { className: 'sec muted' },
@@ -688,6 +567,8 @@
       E.vanish.textContent = m === 'gone' || m === 'vanishing' ? 'Reappear' : 'Vanish';
       E.snapToggle.checked = !!snap.stream;
       E.sens.value = settings.sensitivity; E.sensVal.textContent = String(settings.sensitivity);
+      E.effect.value = settings.effect;
+      E.effectHint.textContent = (Effects.list.find((f) => f.id === settings.effect) || {}).hint || '';
       E.dur.value = settings.duration; E.durVal.textContent = settings.duration.toFixed(1) + ' s';
       E.den.value = settings.density; E.denVal.textContent = settings.density.toFixed(1) + '×';
       E.capture.textContent = bg.ready ? 'Recapture empty room' : 'Capture empty room';

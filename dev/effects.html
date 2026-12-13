@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghostframe effects gallery</title>
+<style>
+  body { margin: 16px; background: #202124; color: #e8eaed; font: 13px system-ui, sans-serif; }
+  .row { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; }
+  .row b { width: 80px; flex: none; }
+  canvas { width: 200px; height: 112px; border-radius: 6px; background: #000; }
+</style>
+<script src="../effects.js"></script>
+</head>
+<body>
+<p>Every effect rendered at progress 0.1 → 0.9 on a synthetic scene (no camera needed).
+   Open directly from disk; add <code>?d=0.3,0.6</code> to pick the progress values.</p>
+<div id="out"></div>
+<script>
+  const E = window.__ghostframeEffects, W = 640, H = 360;
+  const mk = () => Object.assign(document.createElement('canvas'), { width: W, height: H });
+
+  // Empty room: wall, floor, window.
+  const room = mk(), rc = room.getContext('2d');
+  rc.fillStyle = '#6d7f94'; rc.fillRect(0, 0, W, H);
+  rc.fillStyle = '#3d2f2a'; rc.fillRect(0, 280, W, 80);
+  rc.fillStyle = '#c7dff2'; rc.fillRect(60, 50, 140, 110);
+  rc.strokeStyle = '#2b2b2b'; rc.lineWidth = 6; rc.strokeRect(60, 50, 140, 110);
+  rc.fillStyle = '#a4553b'; rc.fillRect(500, 150, 90, 130);
+
+  // Live frame: the same room plus a person.
+  const live = mk(), lc = live.getContext('2d');
+  lc.drawImage(room, 0, 0);
+  lc.fillStyle = '#e0b090'; lc.beginPath(); lc.arc(320, 120, 42, 0, 7); lc.fill();
+  lc.fillStyle = '#2a5db0'; lc.fillRect(250, 168, 140, 190);
+  lc.fillStyle = '#e0b090'; lc.fillRect(222, 180, 28, 100); lc.fillRect(390, 180, 28, 100);
+  lc.fillStyle = '#111'; lc.fillRect(300, 112, 8, 8); lc.fillRect(332, 112, 8, 8);
+
+  const ds = ((new URLSearchParams(location.search).get('d')) || '0.1,0.3,0.5,0.7,0.9').split(',').map(Number);
+  const out = document.getElementById('out');
+  for (const f of E.list) {
+    const row = document.createElement('div'); row.className = 'row';
+    const name = document.createElement('b'); name.textContent = f.label; row.append(name);
+    const p = { W: 0, H: 0, canvas: null };
+    E.ensureBuffers(p, W, H);
+    const plan = E.buildPlan(f.id, live, room, W, H, 1);
+    for (const d of ds) {
+      E.render(p, plan, live, room, d);
+      const c = mk(); c.getContext('2d').drawImage(p.canvas, 0, 0);
+      row.append(c);
+    }
+    out.append(row);
+  }
+  document.title = 'done';
+</script>
+</body>
+</html>
