@@ -586,10 +586,10 @@
 
   /**
    * Split the frame into cells and find the ones that are "you" (they differ
-   * from the empty room). For particle effects also give each cell a release
+   * from the empty-room reference). For particle effects also give each cell a release
    * time and turn the person's cells into particles.
    */
-  function buildPlan(id, src, bgCanvas, W, H, density) {
+  function buildPlan(id, src, bgCanvas, W, H, density, refCanvas) {
     const fx = BY_ID[id] || BY_ID[DEFAULT];
     const cell = Math.max(2, Math.round((6 * W / 1280) / Math.sqrt(density)));
     const cols = Math.ceil(W / cell), rows = Math.ceil(H / cell), total = cols * rows;
@@ -600,11 +600,14 @@
     sctx.imageSmoothingQuality = 'medium';
     sctx.drawImage(src, 0, 0, cols, rows);
     const A = sctx.getImageData(0, 0, cols, rows).data;
-    sctx.drawImage(bgCanvas, 0, 0, cols, rows);
+    sctx.drawImage(refCanvas || bgCanvas, 0, 0, cols, rows);
     const B = sctx.getImageData(0, 0, cols, rows).data;
 
+    // refCanvas: the empty room used to find you. Omitted → same as the background;
+    // null → no reference exists, so the whole frame counts as "you".
     const person = new Uint8Array(total);
-    for (let i = 0; i < total; i++) {
+    if (refCanvas === null) person.fill(1);
+    else for (let i = 0; i < total; i++) {
       const o = i * 4;
       person[i] = Math.abs(A[o] - B[o]) + Math.abs(A[o + 1] - B[o + 1]) + Math.abs(A[o + 2] - B[o + 2]) > 48 ? 1 : 0;
     }

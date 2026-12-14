@@ -22,7 +22,8 @@
   // ---------------------------------------------------------------------------
   const NS = 'ghostframe';
   const SETTINGS_KEY = NS + ':settings';
-  const BG_KEY = NS + ':bg';
+  const ROOM_KEY = NS + ':bg';       // captured empty room (kept under its original key)
+  const IMAGE_KEY = NS + ':image';   // optional uploaded replacement background
   const DEFAULTS = {
     effect: Effects.DEFAULT, // disappearance effect id (see effects.js)
     duration: 2.0,      // seconds, 0.8 – 4
@@ -52,18 +53,36 @@
   const log = (...a) => console.debug('[Ghostframe]', ...a);
 
   // ---------------------------------------------------------------------------
-  // Empty-room background
+  // Background: what Meet sees once you are gone.
+  //   room   – photo of the empty room. Also the reference used to find you.
+  //   image  – optional uploaded picture shown instead of the room.
+  // With an image but no room, there is nothing to find you with, so the whole
+  // frame transitions into the image.
   // ---------------------------------------------------------------------------
-  const bg = { canvas: null, ready: false };
+  const MAX_BG_WIDTH = 1280;
+  const bg = { canvas: null, ready: false, room: null, image: null };
 
-  function setBackground(source, w, h) {
-    const c = document.createElement('canvas');
-    c.width = w; c.height = h;
-    c.getContext('2d').drawImage(source, 0, 0, w, h);
-    bg.canvas = c;
-    bg.ready = true;
+  function updateBackground() {
+    bg.canvas = bg.image || bg.room;
+    bg.ready = !!bg.canvas;
     ui.refresh();
   }
+
+  function toCanvas(source, w, h, fit) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    if (fit === 'cover') { // crop to fill, keeping the picture's aspect ratio
+      const sw = source.width, sh = source.height;
+      const k = Math.max(w / sw, h / sh);
+      x.drawImage(source, (w - sw * k) / 2, (h - sh * k) / 2, sw * k, sh * k);
+    } else {
+      x.drawImage(source, 0, 0, w, h);
+    }
+    return c;
+  }
+
+  function setRoom(source, w, h) { bg.room = toCanvas(source, w, h); updateBackground(); }
 
   function dataUrlToBlob(url) {
     const [head, body] = url.split(',');
@@ -74,27 +93,68 @@
     return new Blob([bytes], { type: mime });
   }
 
-  async function restoreBackground() {
+  async function restoreCanvas(key) {
     let url = null;
-    try { url = localStorage.getItem(BG_KEY); } catch (_) {}
-    if (!url) return;
+    try { url = localStorage.getItem(key); } catch (_) {}
+    if (!url) return null;
     try {
       // createImageBitmap avoids depending on the page's img-src CSP.
       const bmp = await createImageBitmap(dataUrlToBlob(url));
-      setBackground(bmp, bmp.width, bmp.height);
+      const c = toCanvas(bmp, bmp.width, bmp.height);
       bmp.close && bmp.close();
+      return c;
     } catch (e) {
-      log('could not restore saved room', e);
+      log('could not restore ' + key, e);
+      return null;
     }
   }
 
-  function persistBackground() {
+  async function restoreBackground() {
+    bg.room = await restoreCanvas(ROOM_KEY);
+    bg.image = await restoreCanvas(IMAGE_KEY);
+    updateBackground();
+  }
+
+  function persist(key, canvas) {
     try {
-      localStorage.setItem(BG_KEY, bg.canvas.toDataURL('image/jpeg', 0.9));
+      if (canvas) localStorage.setItem(key, canvas.toDataURL('image/jpeg', 0.9));
+      else localStorage.removeItem(key);
       return true;
     } catch (_) {
       return false;
     }
+  }
+
+  // Shape the upload like the camera frame so it isn't stretched.
+  function cameraAspect() {
+    const e = latestPipeline();
+    if (e && e.state.W && e.state.H) return e.state.W / e.state.H;
+    if (bg.room) return bg.room.width / bg.room.height;
+    return 16 / 9;
+  }
+
+  async function uploadBackground(file) {
+    if (!file) return;
+    if (!/^image\//.test(file.type)) { ui.toast('Please choose an image file'); return; }
+    try {
+      const bmp = await createImageBitmap(file);
+      const aspect = cameraAspect();
+      const w = Math.min(MAX_BG_WIDTH, bmp.width), h = Math.round(w / aspect);
+      bg.image = toCanvas(bmp, w, h, 'cover');
+      bmp.close && bmp.close();
+      const saved = persist(IMAGE_KEY, bg.image);
+      updateBackground();
+      ui.toast(saved ? 'Background image set ✓' : 'Background set (too big to save for next time)');
+    } catch (e) {
+      ui.toast('Could not read that image');
+    }
+  }
+
+  function clearUploadedBackground() {
+    bg.image = null;
+    persist(IMAGE_KEY, null);
+    updateBackground();
+    ui.toast(bg.room ? 'Using your captured room' : 'Background image removed');
   }
 
   // ---------------------------------------------------------------------------
@@ -117,7 +177,7 @@
 
   function toggleVanish() {
     if (!pipelines.size) { ui.toast('Turn your camera on first'); return; }
-    if (!bg.ready) { ui.toast('Capture the empty room first (open the ⚙ panel)'); ui.openPanel(true); return; }
+    if (!bg.ready) { ui.toast('Set a background first: capture the empty room or upload an image (⚙ panel)'); ui.openPanel(true); return; }
     const now = performance.now();
     fx.dur = settings.duration * 1000;
     // The effect is fixed for the whole animation, so reversing mid-flight stays consistent.
@@ -152,7 +212,7 @@
       ctx.drawImage(bg.canvas, 0, 0, W, H);
       return true;
     }
-    if (!fx.plan) fx.plan = Effects.buildPlan(fx.effect, src, bg.canvas, W, H, settings.density);
+    if (!fx.plan) fx.plan = Effects.buildPlan(fx.effect, src, bg.canvas, W, H, settings.density, bg.room);
     Effects.render(p, fx.plan, src, bg.canvas, d);
     return true;
   }
@@ -306,8 +366,9 @@
     try {
       for (let n = 3; n > 0; n--) { ui.toast(`Step out of frame… ${n}`, 1100); await sleep(1000); }
       const c = await grabFrame(entry);
-      setBackground(c, c.width, c.height);
-      ui.toast(persistBackground() ? 'Empty room saved ✓' : 'Room captured (too big to save for next time)');
+      setRoom(c, c.width, c.height);
+      const saved = persist(ROOM_KEY, bg.room);
+      ui.toast(saved ? 'Empty room saved ✓' : 'Room captured (too big to save for next time)');
     } catch (e) {
       ui.toast('Capture failed — is your camera on?');
     } finally {
@@ -503,6 +564,11 @@
 
       E.thumb = h('canvas', { className: 'thumb', width: 320, height: 180 });
       E.capture = h('button', { textContent: 'Capture empty room', onclick: captureRoom });
+      E.file = h('input', { type: 'file', accept: 'image/*', style: 'display:none', onchange: (e) => {
+        uploadBackground(e.target.files && e.target.files[0]); e.target.value = ''; } });
+      E.upload = h('button', { textContent: 'Upload image', onclick: () => E.file.click() });
+      E.clearImg = h('button', { className: 'icon', textContent: '✕', title: 'Remove uploaded image', onclick: clearUploadedBackground });
+      E.bgNote = h('div', { className: 'muted' });
 
       E.snapToggle = h('input', { type: 'checkbox', onchange: (e) => setSnapEnabled(e.target.checked) });
       E.meterFill = h('i');
@@ -527,10 +593,10 @@
         h('div', { className: 'muted', textContent: '100% local. Nothing leaves this tab.' }),
 
         h('div', { className: 'sec' },
-          h('div', { className: 'row' }, h('strong', { textContent: '1 · Empty room' })),
+          h('div', { className: 'row' }, h('strong', { textContent: '1 · Background' })),
           E.thumb,
-          h('div', { className: 'row' }, E.capture,
-            h('span', { className: 'muted', textContent: '3 s countdown' }))),
+          h('div', { className: 'row' }, E.capture, E.upload, E.clearImg, E.file),
+          E.bgNote),
 
         h('div', { className: 'sec' },
           h('div', { className: 'row' }, h('strong', { textContent: '2 · Snap to vanish' }),
@@ -571,14 +637,21 @@
       E.effectHint.textContent = (Effects.list.find((f) => f.id === settings.effect) || {}).hint || '';
       E.dur.value = settings.duration; E.durVal.textContent = settings.duration.toFixed(1) + ' s';
       E.den.value = settings.density; E.denVal.textContent = settings.density.toFixed(1) + '×';
-      E.capture.textContent = bg.ready ? 'Recapture empty room' : 'Capture empty room';
+      E.capture.textContent = bg.room ? 'Recapture room' : 'Capture empty room';
+      E.upload.textContent = bg.image ? 'Replace image' : 'Upload image';
+      E.clearImg.style.display = bg.image ? '' : 'none';
+      E.bgNote.textContent = bg.image
+        ? (bg.room ? 'Showing your image. The captured room is used to find you.'
+                   : 'Showing your image. No room captured, so the whole frame transitions. Capture the room to affect only you.')
+        : bg.room ? 'Showing your captured room (3 s countdown to step out of frame).'
+                  : 'Capture the empty room (step out for 3 s) or upload an image.';
 
       const tctx = E.thumb.getContext('2d');
       tctx.fillStyle = '#202124'; tctx.fillRect(0, 0, 320, 180);
       if (bg.ready) tctx.drawImage(bg.canvas, 0, 0, 320, 180);
       else {
         tctx.fillStyle = '#9aa0a6'; tctx.font = '14px system-ui'; tctx.textAlign = 'center';
-        tctx.fillText('No room captured yet', 160, 95);
+        tctx.fillText('No background yet', 160, 95);
       }
       if (snap.stream && !this.meterRaf) this.meterLoop();
     },
@@ -655,5 +728,5 @@
   else boot();
 
   // Small debug handle for the dev playground / console.
-  window.__ghostframe = { toggle: toggleVanish, capture: captureRoom, get mode() { return fx.mode; }, settings, snap };
+  window.__ghostframe = { toggle: toggleVanish, capture: captureRoom, upload: uploadBackground, bg, get mode() { return fx.mode; }, settings, snap };
 })();
