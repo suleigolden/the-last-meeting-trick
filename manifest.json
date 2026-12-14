@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Ghostframe for Google Meet",
-  "short_name": "Ghostframe",
+  "name": "TheLastMeetingTrick",
+  "short_name": "LastTrick",
   "version": "1.1.0",
   "description": "Snap your fingers to vanish from your Meet camera with one of 15 effects, leaving an empty room. 100% local.",
   "minimum_chrome_version": "111",
@@ -12,7 +12,7 @@
     "128": "icons/icon128.png"
   },
   "action": {
-    "default_title": "Ghostframe: open panel",
+    "default_title": "TheLastMeetingTrick: open panel",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png"

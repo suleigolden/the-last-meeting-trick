@@ -1,4 +1,4 @@
-# Ghostframe for Google Meet 👻
+# TheLastMeetingTrick 🪄
 
 Snap your fingers on a Google Meet call and you vanish with the effect of your choice, leaving an empty room behind. Snap again and you come back. You stay in the call the whole time.
 
@@ -63,5 +63,5 @@ Tip: capture the room with the same lighting you'll have when you vanish. The ba
 
 - Snap detection depends on your mic and room. Tune sensitivity with the meter in the panel.
 - The background is a single still frame.
-- Meet's own background blur/replacement processes *after* Ghostframe. Turn it off for the cleanest result.
+- Meet's own background blur/replacement processes *after* TheLastMeetingTrick. Turn it off for the cleanest result.
 - Meet's UI changes can move things around. The camera hook doesn't depend on Meet's DOM, so it should be resilient.

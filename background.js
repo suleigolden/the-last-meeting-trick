@@ -1,7 +1,7 @@
 // Service worker: forwards browser-wide shortcuts and toolbar clicks to the Meet tab.
 async function send(tabId, command) {
   if (!tabId) return;
-  try { await chrome.tabs.sendMessage(tabId, { ghostframe: command }); } catch (_) { /* not a Meet tab */ }
+  try { await chrome.tabs.sendMessage(tabId, { lastTrick: command }); } catch (_) { /* not a Meet tab */ }
 }
 
 chrome.commands.onCommand.addListener(async (command, tab) => {

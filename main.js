@@ -1,5 +1,5 @@
 /*
- * Ghostframe — main-world engine for Google Meet.
+ * TheLastMeetingTrick — main-world engine for Google Meet.
  *
  * Runs in the page's MAIN world at document_start so it can wrap
  * navigator.mediaDevices.getUserMedia before Meet asks for the camera.
@@ -12,15 +12,23 @@
  */
 (() => {
   'use strict';
-  const Effects = window.__ghostframeEffects; // effects.js, loaded just before this file
-  if (!Effects) { console.error('[Ghostframe] effects.js did not load'); return; }
-  if (window.__ghostframeLoaded) return;
-  window.__ghostframeLoaded = true;
+  const Effects = window.__lastTrickEffects; // effects.js, loaded just before this file
+  if (!Effects) { console.error('[LastTrick] effects.js did not load'); return; }
+  if (window.__lastTrickLoaded) return;
+  window.__lastTrickLoaded = true;
 
   // ---------------------------------------------------------------------------
   // Settings & storage
   // ---------------------------------------------------------------------------
-  const NS = 'ghostframe';
+  const NS = 'lasttrick';
+  // One-time migration from the extension's previous name (Ghostframe).
+  try {
+    for (const k of ['settings', 'bg', 'image']) {
+      const old = localStorage.getItem('ghostframe:' + k);
+      if (old !== null && localStorage.getItem(NS + ':' + k) === null) localStorage.setItem(NS + ':' + k, old);
+      if (old !== null) localStorage.removeItem('ghostframe:' + k);
+    }
+  } catch (_) {}
   const SETTINGS_KEY = NS + ':settings';
   const ROOM_KEY = NS + ':bg';       // captured empty room (kept under its original key)
   const IMAGE_KEY = NS + ':image';   // optional uploaded replacement background
@@ -50,7 +58,7 @@
 
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const log = (...a) => console.debug('[Ghostframe]', ...a);
+  const log = (...a) => console.debug('[LastTrick]', ...a);
 
   // ---------------------------------------------------------------------------
   // Background: what Meet sees once you are gone.
@@ -552,14 +560,14 @@
 
     mount() {
       if (this.root || !document.body) return;
-      const host = h('div', { id: 'ghostframe-root' });
+      const host = h('div', { id: 'lasttrick-root' });
       const shadow = host.attachShadow({ mode: 'closed' });
       const E = this.els;
 
       E.dot = h('span', { className: 'dot' });
       E.label = h('span', { className: 'label', textContent: 'Present' });
       E.vanish = h('button', { className: 'primary', textContent: 'Vanish', title: `Vanish / reappear (${MOD}+Shift+X)`, onclick: toggleVanish });
-      E.gear = h('button', { className: 'icon', textContent: '⚙', title: 'Ghostframe settings', onclick: () => this.openPanel() });
+      E.gear = h('button', { className: 'icon', textContent: '⚙', title: 'TheLastMeetingTrick settings', onclick: () => this.openPanel() });
       E.pill = h('div', { className: 'pill' }, E.dot, E.label, E.vanish, E.gear);
 
       E.thumb = h('canvas', { className: 'thumb', width: 320, height: 180 });
@@ -588,7 +596,7 @@
       E.denVal = h('span', { className: 'muted' });
 
       E.panel = h('div', { className: 'panel' },
-        h('div', { className: 'row' }, h('h3', { textContent: 'Ghostframe' }),
+        h('div', { className: 'row' }, h('h3', { textContent: 'TheLastMeetingTrick' }),
           h('button', { className: 'icon', textContent: '✕', onclick: () => this.openPanel(false) })),
         h('div', { className: 'muted', textContent: '100% local. Nothing leaves this tab.' }),
 
@@ -705,8 +713,8 @@
   }
 
   window.addEventListener('message', (e) => {
-    if (e.source !== window || !e.data || typeof e.data.__ghostframeCmd !== 'string') return;
-    runCommand(e.data.__ghostframeCmd);
+    if (e.source !== window || !e.data || typeof e.data.__lastTrickCmd !== 'string') return;
+    runCommand(e.data.__lastTrickCmd);
   });
 
   window.addEventListener('keydown', (e) => {
@@ -728,5 +736,5 @@
   else boot();
 
   // Small debug handle for the dev playground / console.
-  window.__ghostframe = { toggle: toggleVanish, capture: captureRoom, upload: uploadBackground, bg, get mode() { return fx.mode; }, settings, snap };
+  window.__lastTrick = { toggle: toggleVanish, capture: captureRoom, upload: uploadBackground, bg, get mode() { return fx.mode; }, settings, snap };
 })();

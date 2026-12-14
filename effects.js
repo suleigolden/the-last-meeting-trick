@@ -1,8 +1,8 @@
 /*
- * Ghostframe — disappearance effects.
+ * TheLastMeetingTrick — disappearance effects.
  *
  * Loaded before main.js in the page's MAIN world. Exposes
- * window.__ghostframeEffects, which main.js uses to build and render an effect.
+ * window.__lastTrickEffects, which main.js uses to build and render an effect.
  *
  * Every effect is a pure function of progress `d` (0 = you are fully visible,
  * 1 = you are gone), so reversing mid-flight or reappearing just plays it
@@ -18,7 +18,7 @@
  */
 (() => {
   'use strict';
-  if (window.__ghostframeEffects) return;
+  if (window.__lastTrickEffects) return;
 
   const TAU = Math.PI * 2;
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -744,7 +744,7 @@
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  Object.defineProperty(window, '__ghostframeEffects', {
+  Object.defineProperty(window, '__lastTrickEffects', {
     value: Object.freeze({
       list: LIST.map(({ id, label, hint }) => ({ id, label, hint })),
       DEFAULT,
