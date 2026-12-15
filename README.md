@@ -4,6 +4,8 @@ Snap your fingers on a Google Meet call and you vanish with the effect of your c
 
 100% local: no server, no analytics, no network calls. CI enforces that.
 
+This is an open source project and contributions are welcome. See [Contributing](#contributing).
+
 ## Features
 
 - **Snap to vanish.** The mic is analysed in memory for the sharp, bright, short sound of a finger snap. Speech, hissing and knocks are filtered out, and a sensitivity slider handles the rest. Audio is never recorded.
@@ -44,7 +46,7 @@ Tip: capture the room with the same lighting you'll have when you vanish. The ba
 | File | Purpose |
 |---|---|
 | `manifest.json` | Manifest V3. Content scripts limited to `meet.google.com`, no extra permissions. |
-| `effects.js` | The 15 disappearance effects. Each is a pure function of progress, so reversing is free. To add one, append an entry to `LIST`. |
+| `effects.js` | The 16 disappearance effects. Each is a pure function of progress, so reversing is free. To add one, append an entry to `LIST`. |
 | `main.js` | Engine: camera hook, vanish state machine, snap detector, UI (Shadow DOM, Trusted-Types safe). |
 | `bridge.js` | Isolated-world relay from extension shortcuts to the engine. |
 | `background.js` | Service worker for browser-wide shortcuts and toolbar clicks. |
@@ -65,3 +67,21 @@ Tip: capture the room with the same lighting you'll have when you vanish. The ba
 - The background is a single still frame.
 - Meet's own background blur/replacement processes *after* TheLastMeetingTrick. Turn it off for the cleanest result.
 - Meet's UI changes can move things around. The camera hook doesn't depend on Meet's DOM, so it should be resilient.
+
+## Contributing
+
+TheLastMeetingTrick is open source and anyone can contribute. Bug reports, new effects, fixes, docs and ideas are all welcome.
+
+1. **Fork** the repo and create a branch: `git checkout -b feat/my-change`.
+2. **Load it unpacked** (see [Install](#install-developer-mode)) and reload the extension after each edit.
+3. **Make your change.** There's no build step; the files are plain JS.
+4. **Check it:** run `node scripts/validate.mjs` (the same check CI runs). For effects, open `dev/effects.html` to see every effect without a camera.
+5. **Open a pull request** with a short description of what changed and why. Screenshots or a short clip help for visual changes.
+
+Good first contributions:
+
+- **A new disappearance effect.** Append an entry to `LIST` in `effects.js`. Each effect is a pure function of progress, so reversing works for free.
+- **Better snap detection** for different mics and rooms.
+- **Bug reports**, especially when Meet's UI changes. Open an issue with your Chrome version and what you saw.
+
+Ground rules: keep it 100% local. The validator rejects any network API, and PRs that add one won't be merged. Please also keep the extension free of extra permissions.
