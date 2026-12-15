@@ -39,6 +39,7 @@
     sensitivity: 6,     // 1 – 10
     snapEnabled: false, // mic listener on/off
     uiHidden: false,
+    mirrorTitle: false, // flip on-screen titles (Wasted) so they read correctly in Meet's mirrored self-view
   };
 
   function loadSettings() {
@@ -221,7 +222,7 @@
       return true;
     }
     if (!fx.plan) fx.plan = Effects.buildPlan(fx.effect, src, bg.canvas, W, H, settings.density, bg.room);
-    Effects.render(p, fx.plan, src, bg.canvas, d);
+    Effects.render(p, fx.plan, src, bg.canvas, d, { mirrorText: !!settings.mirrorTitle });
     return true;
   }
 
@@ -587,6 +588,12 @@
       E.effect = h('select', { onchange: (e) => { settings.effect = e.target.value; saveSettings(); this.refresh(); } },
         Effects.list.map((f) => h('option', { value: f.id, textContent: f.label, title: f.hint })));
       E.effectHint = h('div', { className: 'muted' });
+      E.mirrorToggle = h('input', { type: 'checkbox', onchange: (e) => {
+        settings.mirrorTitle = e.target.checked; saveSettings(); this.refresh(); } });
+      E.mirrorRow = h('div', null,
+        h('div', { className: 'row' }, h('span', { textContent: 'Mirror title for self-view' }),
+          h('label', { className: 'switch' }, E.mirrorToggle, h('span'))),
+        h('div', { className: 'muted', textContent: 'Meet flips your own preview, so the title looks backwards to you. Turn this on to read it correctly yourself; other people will then see it backwards.' }));
 
       E.dur = h('input', { type: 'range', min: 0.8, max: 4, step: 0.1, oninput: (e) => {
         settings.duration = +e.target.value; saveSettings(); this.refresh(); } });
@@ -615,7 +622,7 @@
 
         h('div', { className: 'sec' },
           h('div', { className: 'row' }, h('strong', { textContent: '3 · Disappearance effect' })),
-          E.effect, E.effectHint,
+          E.effect, E.effectHint, E.mirrorRow,
           h('div', { className: 'row' }, h('span', { textContent: 'Effect duration' }), E.durVal), E.dur,
           h('div', { className: 'row' }, h('span', { textContent: 'Particle density' }), E.denVal), E.den),
 
@@ -643,6 +650,8 @@
       E.sens.value = settings.sensitivity; E.sensVal.textContent = String(settings.sensitivity);
       E.effect.value = settings.effect;
       E.effectHint.textContent = (Effects.list.find((f) => f.id === settings.effect) || {}).hint || '';
+      E.mirrorRow.style.display = settings.effect === 'wasted' ? '' : 'none';
+      E.mirrorToggle.checked = !!settings.mirrorTitle;
       E.dur.value = settings.duration; E.durVal.textContent = settings.duration.toFixed(1) + ' s';
       E.den.value = settings.density; E.denVal.textContent = settings.density.toFixed(1) + '×';
       E.capture.textContent = bg.room ? 'Recapture room' : 'Capture empty room';

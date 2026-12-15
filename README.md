@@ -8,7 +8,7 @@ Snap your fingers on a Google Meet call and you vanish with the effect of your c
 
 - **Snap to vanish.** The mic is analysed in memory for the sharp, bright, short sound of a finger snap. Speech, hissing and knocks are filtered out, and a sensitivity slider handles the rest. Audio is never recorded.
 - **Empty-room capture.** Click *Capture empty room*, step out of frame during the 3-second countdown, and that photo becomes your replacement background. It is saved for next time.
-- **15 disappearance effects.** Pick one in ⚙ → *Disappearance effect*: Lightning, Bird fader, Smoke, Fire, Explosion, Wave, Ripple, Dissolve (default), Fade, Shrink, Expand, Rotate, Scale (old-TV squash), Jump and Bounce. Only the parts of the frame that are *you* (pixels that differ from the empty room) are affected. Adjustable duration (0.8–4 s) and particle density (0.3×–2×, particle effects). Snapping mid-effect reverses it, and you can use a different effect to come back.
+- **16 disappearance effects.** Pick one in ⚙ → *Disappearance effect*: Lightning, Wasted (GTA-style), Bird fader, Smoke, Fire, Explosion, Wave, Ripple, Dissolve (default), Fade, Shrink, Expand, Rotate, Scale (old-TV squash), Jump and Bounce. Only the parts of the frame that are *you* (pixels that differ from the empty room) are affected. Adjustable duration (0.8–4 s) and particle density (0.3×–2×, particle effects). Snapping mid-effect reverses it, and you can use a different effect to come back.
 - **Backup triggers.** The *Vanish* button on the pill, `Ctrl/⌘ + Shift + X`, or the toolbar icon. The mic listener can be switched off, which fully releases the microphone.
 - **Hide the control.** `Ctrl/⌘ + Shift + H` hides the on-screen pill (useful while recording).
 

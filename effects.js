@@ -551,8 +551,93 @@
     },
   };
 
+  // GTA-style "wasted": you crumple, the world drains of colour and the title stamps in.
+  const wasted = {
+    id: 'wasted', label: 'Wasted (GTA)', kind: 'cutout',
+    hint: 'You crumple, the world drains to grey and a red WASTED title stamps across the screen. Best at 3 s or longer.',
+    draw(env) {
+      const { ctx, p, d, W, H, plan, box: b, sy: k } = env;
+      const dir = plan.seed & 1 ? 1 : -1;
+      const out = 1 - smooth((d - 0.9) / 0.1); // hand the frame back to the plain room at the very end
+
+      // 1. You take the hit, stagger, and collapse sideways onto your feet-line.
+      const t = clamp((d - 0.05) / 0.3, 0, 1);
+      const land = clamp((d - 0.35) / 0.1, 0, 1);
+      const recoil = 0.1 * Math.sin(Math.PI * clamp(d / 0.06, 0, 1));
+      const ang = dir * (1.48 * t * t - recoil - 0.05 * Math.sin(Math.PI * land) * (1 - land));
+      place(env, { ax: b.cx, ay: b.y1, rot: ang, sy: 1 - 0.08 * t, alpha: 1 - smooth((d - 0.5) / 0.3) });
+
+      // 2. Grade the whole frame: drained, cool, slightly blurred, darker.
+      const g = smooth(d / 0.22) * out;
+      if (g > 0.004) {
+        const sc = p.sctx;
+        sc.globalCompositeOperation = 'source-over';
+        sc.clearRect(0, 0, W, H);
+        sc.drawImage(p.canvas, 0, 0);
+        ctx.clearRect(0, 0, W, H);
+        ctx.filter = `grayscale(${(0.92 * g).toFixed(3)}) contrast(${(1 + 0.18 * g).toFixed(3)}) ` +
+                     `brightness(${(1 - 0.22 * g).toFixed(3)}) blur(${(1.3 * g * H / 720).toFixed(2)}px)`;
+        ctx.drawImage(p.scratch, 0, 0);
+        ctx.filter = 'none';
+        ctx.globalCompositeOperation = 'multiply';
+        ctx.fillStyle = `rgb(${Math.round(255 - 70 * g)},${Math.round(255 - 62 * g)},${Math.round(255 - 40 * g)})`;
+        ctx.fillRect(0, 0, W, H);
+        ctx.globalCompositeOperation = 'source-over';
+
+        // Dark red vignette that throbs like a heartbeat.
+        const beat = 1 + 0.12 * Math.sin(d * TAU * 4);
+        const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.22, W / 2, H / 2, Math.hypot(W, H) / 2);
+        vg.addColorStop(0, 'rgba(30,0,0,0)');
+        vg.addColorStop(0.6, `rgba(40,0,0,${0.28 * g * beat})`);
+        vg.addColorStop(1, `rgba(8,0,0,${Math.min(0.9, 0.85 * g * beat)})`);
+        ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+      }
+
+      // The hit itself: a red flash that fades fast.
+      if (d < 0.08) { ctx.fillStyle = `rgba(190,10,10,${0.45 * (1 - d / 0.08)})`; ctx.fillRect(0, 0, W, H); }
+
+      // 3. The dark band and the title.
+      const ta = smooth((d - 0.3) / 0.12) * out;
+      if (ta <= 0.004) return;
+      const bandH = H * 0.4, by = H / 2 - bandH / 2;
+      const band = ctx.createLinearGradient(0, by, 0, by + bandH);
+      band.addColorStop(0, 'rgba(0,0,0,0)');
+      band.addColorStop(0.28, `rgba(0,0,0,${0.55 * ta})`);
+      band.addColorStop(0.72, `rgba(0,0,0,${0.55 * ta})`);
+      band.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = band; ctx.fillRect(0, by, W, bandH);
+
+      let size = H * 0.3;
+      ctx.save();
+      ctx.font = `900 ${size}px "Pricedown Bl", Pricedown, "Arial Black", Impact, sans-serif`;
+      if ('letterSpacing' in ctx) ctx.letterSpacing = `${size * 0.02}px`;
+      const wide = ctx.measureText('wasted').width;
+      if (wide > W * 0.62) {
+        size *= (W * 0.62) / wide;
+        ctx.font = `900 ${size}px "Pricedown Bl", Pricedown, "Arial Black", Impact, sans-serif`;
+        if ('letterSpacing' in ctx) ctx.letterSpacing = `${size * 0.02}px`;
+      }
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.translate(W / 2, H / 2);
+      const grow = 0.9 + 0.14 * clamp((d - 0.3) / 0.6, 0, 1); // slow push-in
+      ctx.scale(env.mirrorText ? -grow : grow, grow);
+      ctx.globalAlpha = ta;
+      ctx.lineJoin = 'round';
+      ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = size * 0.12;
+      ctx.shadowOffsetX = size * 0.035; ctx.shadowOffsetY = size * 0.05;
+      ctx.lineWidth = size * 0.07; ctx.strokeStyle = 'rgba(25,0,0,0.95)';
+      ctx.strokeText('wasted', 0, 0);
+      ctx.shadowColor = 'transparent';
+      const fill = ctx.createLinearGradient(0, -size * 0.5, 0, size * 0.5);
+      fill.addColorStop(0, '#e8343c'); fill.addColorStop(0.55, '#c3191f'); fill.addColorStop(1, '#8a0f15');
+      ctx.fillStyle = fill;
+      ctx.fillText('wasted', 0, 0);
+      ctx.restore();
+    },
+  };
+
   // Order here is the order shown in the picker.
-  const LIST = [lightning, birds, smoke, fire, explosion, wave, ripple, dissolve,
+  const LIST = [lightning, wasted, birds, smoke, fire, explosion, wave, ripple, dissolve,
                 fade, shrink, expand, rotate, scale, jump, bounce];
   const BY_ID = {};
   LIST.forEach((e) => { BY_ID[e.id] = e; });
@@ -693,14 +778,14 @@
   }
 
   /** Draw one frame of the effect into p.canvas. d: 0 = visible … 1 = gone. */
-  function render(p, plan, src, bgCanvas, d) {
+  function render(p, plan, src, bgCanvas, d, opts) {
     const { ctx, W, H } = p;
     const fx = plan.fx, t = p.tctx;
     const sx = W / plan.W, sy = H / plan.H;
     const pb = plan.box;
     const box = { x0: pb.x0 * sx, x1: pb.x1 * sx, y0: pb.y0 * sy, y1: pb.y1 * sy,
                   cx: pb.cx * sx, cy: pb.cy * sy, w: pb.w * sx, h: pb.h * sy, diag: pb.diag * Math.max(sx, sy) };
-    const env = { p, ctx, W, H, sx, sy, d, plan, box, cut: null };
+    const env = { p, ctx, W, H, sx, sy, d, plan, box, cut: null, mirrorText: !!(opts && opts.mirrorText) };
 
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
