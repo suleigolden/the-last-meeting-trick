@@ -6,6 +6,10 @@ Snap your fingers on a Google Meet call and you vanish with the effect of your c
 
 This is an open source project and contributions are welcome. See [Contributing](#contributing).
 
+![Snap your fingers, dissolve, and you're gone: three steps from live call to empty room](docs/demo-image-1.jpeg)
+
+![Choosing a disappearance effect from the settings panel during a Google Meet call](docs/demo-image-2.jpeg)
+
 ## Features
 
 - **Snap to vanish.** The mic is analysed in memory for the sharp, bright, short sound of a finger snap. Speech, hissing and knocks are filtered out, and a sensitivity slider handles the rest. Audio is never recorded.
